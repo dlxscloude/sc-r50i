@@ -6,7 +6,9 @@ RUST_DIR="$ROOT_DIR/rust-core"
 JNILIBS_DIR="$ROOT_DIR/app/src/main/jniLibs"
 KOTLIN_OUT="$ROOT_DIR/app/src/main/java"
 
-export ANDROID_HOME="${ANDROID_HOME:-/home/koikuse/android-sdk-local}"
+if [[ -z "${ANDROID_HOME:-}" || ! -d "${ANDROID_HOME}/ndk" ]]; then
+    export ANDROID_HOME="/home/koikuse/android-sdk-local"
+fi
 if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
     ANDROID_NDK_HOME="$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)"
     export ANDROID_NDK_HOME

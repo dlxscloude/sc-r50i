@@ -211,102 +211,124 @@ class SoundcoreBluetoothManager(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     private suspend fun CoroutineScope.runSession(device: BluetoothDevice, deviceName: String) {
+        val advertisedUuids = device.uuids?.map { it.uuid }.orEmpty()
+        Log.i(TAG, "Bonded $deviceName UUIDs: $advertisedUuids")
+
         val candidateUuids = buildList {
-            add(SPP_UUID)
-            val vendorUuid = device.uuids?.firstOrNull {
-                it.uuid.toString().startsWith(SOUNDCORE_UUID_PREFIX, ignoreCase = true)
-            }?.uuid
-            if (vendorUuid != null && vendorUuid != SPP_UUID) {
-                add(vendorUuid)
-            } else {
-                add(A3949_VENDOR_UUID)
-            }
+            // Prefer Soundcore vendor RFCOMM service if advertised (A3949 typically ignores plain SPP)
+            advertisedUuids
+                .filter { it.toString().startsWith(SOUNDCORE_UUID_PREFIX, ignoreCase = true) }
+                .forEach { add(it) }
+            if (A3949_VENDOR_UUID !in this) add(A3949_VENDOR_UUID)
+            if (SPP_UUID !in this) add(SPP_UUID)
         }
 
-        var connectedSocket: BluetoothSocket? = null
         var lastError: Exception? = null
 
         for (uuid in candidateUuids) {
             if (!isActive) return
+            var candidate: BluetoothSocket? = null
+            var handshakeWatcher: Job? = null
             try {
-                val candidate = device.createRfcommSocketToServiceRecord(uuid)
+                candidate = device.createRfcommSocketToServiceRecord(uuid)
                 candidate.connect()
-                connectedSocket = candidate
+                socket = candidate
                 Log.i(TAG, "RFCOMM connected to $deviceName via $uuid")
-                break
+
+                val req = buildRequestStatePacket()
+                writeMutex.withLock {
+                    candidate.outputStream.write(req)
+                    candidate.outputStream.flush()
+                }
+                Log.d(TAG, "TX request state (${req.size}B): ${req.toHex()}")
+
+                var gotValidState = false
+                handshakeWatcher = launch {
+                    delay(1800)
+                    if (!gotValidState) {
+                        Log.w(TAG, "No state response within 1.8s on $uuid; trying next UUID")
+                        try {
+                            candidate.close()
+                        } catch (_: IOException) {
+                        }
+                    }
+                }
+
+                val input = candidate.inputStream
+                val readBuf = ByteArray(1024)
+                val accumulator = ArrayList<Byte>(512)
+
+                while (isActive) {
+                    val read = input.read(readBuf)
+                    if (read < 0) break
+                    if (read > 0) {
+                        Log.d(TAG, "RX chunk (${read}B): ${readBuf.copyOf(read).toHex()}")
+                    }
+                    for (i in 0 until read) {
+                        accumulator.add(readBuf[i])
+                    }
+                    if (drainFrames(accumulator, deviceName)) {
+                        gotValidState = true
+                        handshakeWatcher.cancel()
+                    }
+                }
+
+                if (gotValidState) {
+                    return
+                }
             } catch (e: IOException) {
                 lastError = e
-                Log.w(TAG, "RFCOMM connect failed on $uuid: ${e.message}")
-            }
-        }
-
-        if (connectedSocket == null) {
-            _uiState.value = ConnectionUiState.Error(
-                lastError?.message ?: "Unable to open RFCOMM socket to $deviceName"
-            )
-            return
-        }
-
-        socket = connectedSocket
-
-        try {
-            val req = buildRequestStatePacket()
-            writeMutex.withLock {
-                connectedSocket.outputStream.write(req)
-                connectedSocket.outputStream.flush()
-            }
-            Log.d(TAG, "TX request state (${req.size} bytes)")
-
-            val input = connectedSocket.inputStream
-            val readBuf = ByteArray(1024)
-            val accumulator = ArrayList<Byte>(512)
-
-            while (isActive) {
-                val read = input.read(readBuf)
-                if (read < 0) break
-                for (i in 0 until read) {
-                    accumulator.add(readBuf[i])
+                Log.w(TAG, "RFCOMM session ended on $uuid: ${e.message}")
+            } finally {
+                handshakeWatcher?.cancel()
+                if (socket === candidate) {
+                    closeSocketQuietly()
+                } else {
+                    try {
+                        candidate?.close()
+                    } catch (_: IOException) {
+                    }
                 }
-                drainFrames(accumulator, deviceName)
             }
-        } catch (e: IOException) {
-            if (isActive) {
-                Log.w(TAG, "RFCOMM stream closed: ${e.message}")
-                _uiState.value = ConnectionUiState.Error("Connection lost: ${e.message ?: "I/O error"}")
-            }
-        } finally {
-            closeSocketQuietly()
+        }
+
+        if (isActive && _uiState.value !is ConnectionUiState.Connected) {
+            _uiState.value = ConnectionUiState.Error(
+                lastError?.message ?: "Unable to open Soundcore RFCOMM link to $deviceName"
+            )
         }
     }
 
-    private fun drainFrames(buffer: ArrayList<Byte>, deviceName: String) {
+    private fun drainFrames(buffer: ArrayList<Byte>, deviceName: String): Boolean {
+        var parsedAnyState = false
         while (buffer.size >= 10) {
             val headerIdx = findInboundHeader(buffer)
             if (headerIdx < 0) {
                 val keepFrom = (buffer.size - 4).coerceAtLeast(0)
                 if (keepFrom > 0) buffer.subList(0, keepFrom).clear()
-                return
+                return parsedAnyState
             }
             if (headerIdx > 0) {
                 buffer.subList(0, headerIdx).clear()
             }
-            if (buffer.size < 10) return
+            if (buffer.size < 10) return parsedAnyState
 
             val frameLen = (buffer[7].toInt() and 0xFF) or ((buffer[8].toInt() and 0xFF) shl 8)
             if (frameLen < 10 || frameLen > 512) {
                 buffer.removeAt(0)
                 continue
             }
-            if (buffer.size < frameLen) return
+            if (buffer.size < frameLen) return parsedAnyState
 
             val frame = ByteArray(frameLen) { idx -> buffer[idx] }
             buffer.subList(0, frameLen).clear()
 
             val parsed = parseIncomingPacket(frame)
             if (parsed != null) {
+                parsedAnyState = true
                 Log.i(
                     TAG,
-                    "RX state: L=${parsed.leftBattery}% R=${parsed.rightBattery}% FW=${parsed.firmwareVersion}"
+                    "RX state: L=${parsed.leftBattery}% R=${parsed.rightBattery}% FW=${parsed.firmwareVersion} gaming=${parsed.isGamingMode} tones=${parsed.promptTones}"
                 )
                 _uiState.value = ConnectionUiState.Connected(deviceName, parsed)
             } else {
@@ -316,7 +338,10 @@ class SoundcoreBluetoothManager(private val context: Context) {
                 )
             }
         }
+        return parsedAnyState
     }
+
+    private fun ByteArray.toHex(): String = joinToString(" ") { "%02x".format(it) }
 
     private fun findInboundHeader(buffer: List<Byte>): Int {
         val limit = buffer.size - 5
