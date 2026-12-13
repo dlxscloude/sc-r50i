@@ -37,3 +37,9 @@ Prerequisites:
 - **Min SDK:** 26 | **Target SDK:** 35
 - **Permissions:** `BLUETOOTH_CONNECT`, `BLUETOOTH_SCAN` (`neverForLocation`), and legacy `BLUETOOTH` / `BLUETOOTH_ADMIN` (`maxSdkVersion="30"`).
 - **Commands:** `0x01 0x01` (state request/response), `0x02 0x83` (8-band EQ + DRC), `0x01 0x87` (gaming mode), `0x01 0x83` (prompt tones), `0x04 0x81` (touch remapping), `0x10 0x89` (find earbud).
+
+## Disclaimer
+This is an independent, unofficial open-source project and is not affiliated with, endorsed by, or sponsored by Anker Innovations or Soundcore. "Anker" and "Soundcore" are trademarks of their respective owners.
+
+## License
+This project is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
