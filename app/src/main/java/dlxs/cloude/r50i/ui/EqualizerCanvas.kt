@@ -49,22 +49,17 @@ fun EqualizerCanvas(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 4.dp),
+                .padding(bottom = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 text = "+6.0 dB",
-                style = TabularMonoStyle.copy(fontSize = 10.sp),
+                style = TabularMonoStyle.copy(fontSize = 9.sp),
                 color = palette.textSecondary
             )
             Text(
-                text = "0.0 dB",
-                style = TabularMonoStyle.copy(fontSize = 10.sp),
-                color = palette.textSecondary
-            )
-            Text(
-                text = "-6.0 dB",
-                style = TabularMonoStyle.copy(fontSize = 10.sp),
+                text = "100 Hz – 12.8 kHz",
+                style = TabularMonoStyle.copy(fontSize = 9.sp),
                 color = palette.textSecondary
             )
         }
