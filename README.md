@@ -2,7 +2,7 @@
 
 Lightweight, Unix-philosophy Android hardware manager for the **Anker Soundcore R50i (Model A3949)**. Strictly a dedicated hardware control utility—no media player, no background services, no bloat.
 
-<p align="center"><img src="docs/screenshot.png" alt="sc-r50i Android App" width="300" /></p>
+<p align="center"><img src="docs/screenshot-1.png" width="280" /> <img src="docs/screenshot-2.png" width="280" /></p>
 
 ## Architecture
 
