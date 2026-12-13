@@ -1,0 +1,15 @@
+# Build outputs
+.gradle/
+build/
+app/build/
+rust-core/target/
+
+# Local / IDE config
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Generated native libraries & bindings (rebuilt by cargo-ndk / uniffi)
+app/src/main/jniLibs/
+app/src/main/java/dlxs/cloude/r50i/uniffi/
