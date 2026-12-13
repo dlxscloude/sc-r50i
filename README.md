@@ -2,6 +2,8 @@
 
 Lightweight, Unix-philosophy Android hardware manager for the **Anker Soundcore R50i (Model A3949)**. Strictly a dedicated hardware control utility—no media player, no background services, no bloat.
 
+<p align="center"><img src="docs/screenshot.png" alt="sc-r50i Android App" width="300" /></p>
+
 ## Architecture
 
 - **`rust-core/` (`r50i_core` via UniFFI):** Pure, stateless packet codec (`bytes -> R50iState`, `command -> bytes`) implementing Soundcore's `0x08 0xee` / `0x09 0xff` RFCOMM protocol with wrapping checksums and 8-band DRC calculation. Compiled as `cdylib` (`opt-level = "z"`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`).
