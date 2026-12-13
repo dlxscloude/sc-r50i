@@ -1,0 +1,28 @@
+[package]
+name = "r50i_core"
+version = "0.1.0"
+edition = "2021"
+description = "Stateless RFCOMM packet codec for Anker Soundcore R50i (Model A3949)"
+
+[lib]
+crate-type = ["cdylib"]
+name = "r50i_core"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi_bindgen.rs"
+required-features = ["cli"]
+
+[features]
+default = []
+cli = ["uniffi/cli"]
+
+[dependencies]
+uniffi = "0.28.3"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
